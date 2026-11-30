@@ -9,6 +9,7 @@ import { ShowArtwork } from "@/components/ui/ShowArtwork";
 import { ShareButtons } from "@/components/news/ShareButtons";
 import { Reveal } from "@/components/animations/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { ArticleContent } from "@/components/news/ArticleContent";
 
 export function generateStaticParams() {
   return articles.map((a) => ({ slug: a.slug }));
@@ -22,15 +23,19 @@ export async function generateMetadata({
   const { slug } = await params;
   const article = getArticle(slug);
   if (!article) return { title: "Article Not Found" };
+  const description = article.seoDescription ?? article.excerpt;
   return {
-    title: article.title,
-    description: article.excerpt,
+    title: article.seoTitle ? { absolute: article.seoTitle } : article.title,
+    description,
+    keywords: article.keywords,
+    authors: article.author ? [{ name: article.author }] : undefined,
     alternates: { canonical: `${siteConfig.url}/news/${article.slug}` },
     openGraph: {
       type: "article",
-      title: article.title,
-      description: article.excerpt,
+      title: article.seoTitle ?? article.title,
+      description,
       publishedTime: article.date,
+      images: article.image ? [{ url: article.image, alt: article.imageAlt ?? article.title }] : undefined,
     },
   };
 }
@@ -53,17 +58,41 @@ export default async function ArticlePage({
 
   const articleLd = {
     "@context": "https://schema.org",
-    "@type": "Article",
-    headline: article.title,
-    description: article.excerpt,
+    "@type": "NewsArticle",
+    headline: article.seoTitle ?? article.title,
+    description: article.seoDescription ?? article.excerpt,
+    image: [`${siteConfig.url}${article.image ?? "/brand/logo.png"}`],
     datePublished: article.date,
-    author: { "@type": "Organization", name: siteConfig.name },
+    dateModified: article.date,
+    author: { "@type": "Organization", name: article.author ?? siteConfig.name },
     publisher: {
       "@type": "Organization",
       name: siteConfig.name,
       logo: { "@type": "ImageObject", url: `${siteConfig.url}/brand/logo.png` },
     },
     mainEntityOfPage: url,
+  };
+
+  const faqLd = article.faqs?.length
+    ? {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: article.faqs.map((f) => ({
+          "@type": "Question",
+          name: f.q,
+          acceptedAnswer: { "@type": "Answer", text: f.a },
+        })),
+      }
+    : null;
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: siteConfig.url },
+      { "@type": "ListItem", position: 2, name: "News", item: `${siteConfig.url}/news` },
+      { "@type": "ListItem", position: 3, name: article.seoTitle ?? article.title, item: url },
+    ],
   };
 
   return (
@@ -73,6 +102,18 @@ export default async function ArticlePage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(articleLd) }}
       />
+      <Script
+        id={`jsonld-breadcrumb-${article.slug}`}
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
+      {faqLd && (
+        <Script
+          id={`jsonld-faq-${article.slug}`}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }}
+        />
+      )}
 
       <article className="pt-[150px]">
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
@@ -101,11 +142,35 @@ export default async function ArticlePage({
         </Reveal>
 
         <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-          <div className="space-y-6 text-base leading-[1.85] text-white/85">
-            {article.body.map((paragraph, i) => (
-              <p key={i}>{paragraph}</p>
-            ))}
-          </div>
+          {article.blocks ? (
+            <ArticleContent blocks={article.blocks} />
+          ) : (
+            <div className="space-y-6 text-base leading-[1.85] text-white/85">
+              {article.body.map((paragraph, i) => (
+                <p key={i}>{paragraph}</p>
+              ))}
+            </div>
+          )}
+
+          {article.faqs && article.faqs.length > 0 && (
+            <section className="mt-14" aria-labelledby="faq-heading">
+              <h2 id="faq-heading" className="display text-2xl text-white sm:text-3xl">
+                Frequently asked questions
+              </h2>
+              <div className="mt-6 space-y-6">
+                {article.faqs.map((f) => (
+                  <div key={f.q}>
+                    <h3 className="text-lg font-bold text-white">{f.q}</h3>
+                    <p className="mt-2 text-base leading-[1.8] text-white/80">{f.a}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {article.sources && (
+            <p className="mt-12 text-xs leading-relaxed text-muted">Sources: {article.sources}</p>
+          )}
           <div className="mt-12 border-t border-line pt-8">
             <ShareButtons url={url} title={article.title} />
           </div>

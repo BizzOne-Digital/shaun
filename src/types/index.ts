@@ -52,7 +52,26 @@ export interface Article {
   image?: string;
   art: { from: string; to: string; word: string };
   body: string[];
+  /** Optional SEO overrides and rich content (used by long-form articles). */
+  seoTitle?: string;
+  seoDescription?: string;
+  keywords?: string[];
+  imageAlt?: string;
+  author?: string;
+  blocks?: ArticleBlock[];
+  faqs?: { q: string; a: string }[];
+  sources?: string;
 }
+
+/** Inline links in text use [label](/path) syntax. */
+export type ArticleBlock =
+  | { type: "h2"; text: string }
+  | { type: "p"; text: string }
+  | { type: "ul"; items: string[] }
+  | { type: "ol"; items: string[] }
+  | { type: "quote"; text: string }
+  | { type: "note"; text: string }
+  | { type: "table"; head: string[]; rows: string[][]; caption?: string };
 
 export interface RadioEvent {
   slug: string;
